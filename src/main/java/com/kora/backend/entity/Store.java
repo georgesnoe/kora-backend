@@ -26,6 +26,9 @@ import lombok.Setter;
 @Table(name = "stores")
 public class Store extends BaseEntity {
 
+  @Column(name = "name")
+  private String name;
+
   @Column(name = "location", nullable = false)
   private String location;
 

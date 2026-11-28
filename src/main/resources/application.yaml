@@ -16,10 +16,10 @@ spring:
         physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
     properties:
       hibernate:
-        globally_quoted_identifiers: true
+        "[globally_quoted_identifiers]": true
         jdbc:
-          time_zone: UTC
-        default_batch_fetch_size: 50
+          "[time_zone]": UTC
+        "[default_batch_fetch_size]": 50
 
   flyway:
     enabled: true

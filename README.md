@@ -1,8 +1,9 @@
 # Kora Backend
 
 REST API for **Kora**, a multi-tenant retail / enterprise management platform. This service owns
-identity and access management: user registration, email verification, credential sign-in, JWT
-session management, roles, permissions, enterprises, and stores.
+identity and access management (user registration, email verification, credential sign-in, JWT
+session management, roles, permissions) and the inventory domain: enterprises, stores, product
+categories, products, variants, per-store stock levels, and stock movements.
 
 The application is a stateless Spring Boot service. PostgreSQL is the system of record; Flyway owns
 the schema. Access and refresh tokens are signed HS256 JWTs, and refresh tokens are persisted as
@@ -50,6 +51,8 @@ SHA-256 hashes so that sessions can be revoked server-side.
 - Server-side session revocation: every token is bound to a persisted session (`sid` claim).
 - Role-based and permission-based domain model (roles, permissions, `superAdminOnly` flags).
 - Enterprise and store entities with many-to-many user membership.
+- Inventory domain: stores, global product categories, products, variants with units and unique SKUs,
+  per-store stock levels, and audited inbound/outbound stock movements.
 - Consistent JSON error contract for validation, security, and unexpected failures.
 - Flyway migrations on startup, Hibernate schema validation (`ddl-auto: validate`).
 - Actuator health endpoint for container orchestration.
@@ -104,19 +107,19 @@ backend/
     │   ├── java/com/kora/backend/
     │   │   ├── BackendApplication.java
     │   │   ├── config/             # Jwt/Mail/Verification properties, SecurityConfig, OpenApiConfig
-    │   │   ├── controller/         # AuthController
+    │   │   ├── controller/         # AuthController, EnterpriseController, StoreController, ...
     │   │   ├── dto/
-    │   │   │   ├── request/        # Sign-up, sign-in, refresh, sign-out, verify, resend
-    │   │   │   └── response/       # Auth, user, sign-up, message, error responses
-    │   │   ├── entity/             # User, Account, Session, Verification, Role, Permission, ...
+    │   │   │   ├── request/        # Auth, enterprise, store, category, product, variant, stock
+    │   │   │   └── response/       # Auth, user, enterprise, store, category, product, stock
+    │   │   ├── entity/             # User, Account, Session, Enterprise, Store, Product, Stock, ...
     │   │   ├── exception/          # ApiException hierarchy + GlobalExceptionHandler
     │   │   ├── repository/         # Spring Data JPA repositories
     │   │   ├── security/           # JWT filter, auth entry point, access denied handler
-    │   │   ├── service/            # AuthService, JwtService, VerificationService, EmailService
+    │   │   ├── service/            # Auth, enterprise, store, category, product, stock services
     │   │   └── util/               # HashingUtils
     │   └── resources/
     │       ├── application.yaml
-    │       ├── db/migration/       # V1, V2, V3 Flyway migrations
+    │       ├── db/migration/       # V1–V4 Flyway migrations
     │       └── templates/email/    # verify-account.html
     └── test/java/com/kora/backend/ # Spring context test + OpenAPI generation test
 ```
@@ -307,6 +310,32 @@ error is not a field-validation error.
 | `POST` | `/api/auth/verify` | Public | `200` | Verify an email address with a JSON body |
 | `GET` | `/api/auth/verify` | Public | `200` | Verify an email address from a link |
 | `POST` | `/api/auth/resend-verification` | Bearer access token | `200` | Re-send a verification email |
+| `POST` | `/api/enterprises` | Bearer access token | `201` | Create an enterprise owned by the caller |
+| `GET` | `/api/enterprises` | Bearer access token | `200` | List enterprises owned by or shared with the caller |
+| `GET` | `/api/enterprises/{id}` | Bearer access token | `200` | Get an enterprise owned by or shared with the caller |
+| `PUT` | `/api/enterprises/{id}` | Bearer access token | `200` | Update an enterprise owned by the caller |
+| `POST` | `/api/enterprises/{enterpriseId}/stores` | Bearer access token | `201` | Create a store |
+| `GET` | `/api/enterprises/{enterpriseId}/stores` | Bearer access token | `200` | List the stores of an enterprise |
+| `GET` | `/api/enterprises/{enterpriseId}/stores/{storeId}` | Bearer access token | `200` | Get a store |
+| `PUT` | `/api/enterprises/{enterpriseId}/stores/{storeId}` | Bearer access token | `200` | Update a store |
+| `DELETE` | `/api/enterprises/{enterpriseId}/stores/{storeId}` | Bearer access token | `204` | Delete a store |
+| `POST` | `/api/categories` | Bearer access token | `201` | Create a global product category |
+| `GET` | `/api/categories` | Bearer access token | `200` | List product categories |
+| `GET` | `/api/categories/{id}` | Bearer access token | `200` | Get a product category |
+| `PUT` | `/api/categories/{id}` | Bearer access token | `200` | Rename a product category |
+| `POST` | `/api/enterprises/{enterpriseId}/products` | Bearer access token | `201` | Create a product |
+| `GET` | `/api/enterprises/{enterpriseId}/products` | Bearer access token | `200` | List the products of an enterprise |
+| `GET` | `/api/enterprises/{enterpriseId}/products/{productId}` | Bearer access token | `200` | Get a product |
+| `PUT` | `/api/enterprises/{enterpriseId}/products/{productId}` | Bearer access token | `200` | Update a product |
+| `POST` | `/api/enterprises/{enterpriseId}/products/{productId}/variants` | Bearer access token | `201` | Create a product variant |
+| `GET` | `/api/enterprises/{enterpriseId}/products/{productId}/variants` | Bearer access token | `200` | List the variants of a product |
+| `GET` | `/api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}` | Bearer access token | `200` | Get a product variant |
+| `PUT` | `/api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}` | Bearer access token | `200` | Update a product variant |
+| `POST` | `/api/enterprises/{enterpriseId}/stores/{storeId}/stock` | Bearer access token | `201` | Open a stock level for a variant |
+| `GET` | `/api/enterprises/{enterpriseId}/stores/{storeId}/stock` | Bearer access token | `200` | List the stock levels of a store |
+| `GET` | `/api/enterprises/{enterpriseId}/stores/{storeId}/stock/{stockId}` | Bearer access token | `200` | Get a stock level |
+| `POST` | `/api/enterprises/{enterpriseId}/stores/{storeId}/stock/{stockId}/movements` | Bearer access token | `201` | Record an IN or OUT movement |
+| `GET` | `/api/enterprises/{enterpriseId}/stores/{storeId}/stock/{stockId}/movements` | Bearer access token | `200` | List the movements of a stock level |
 | `GET` | `/actuator/health` | Public | `200` | Service health |
 
 Public routes are `/api/auth/sign-up`, `/api/auth/sign-in`, and both `/api/auth/verify` variants.
@@ -666,7 +695,433 @@ curl http://localhost:8080/api/auth/me \
 
 ---
 
-### 9. Health
+### 9. Create an enterprise
+
+```http
+POST /api/enterprises
+Content-Type: application/json
+Authorization: Bearer <accessToken>
+```
+
+The authenticated caller becomes the owner and is also added as a member of the enterprise and of each
+created store. At least one store is required, so every enterprise is created with a usable location.
+
+Request:
+
+```json
+{
+  "name": "Kora Retail",
+  "currency": "XOF",
+  "stores": [
+    { "name": "Downtown", "location": "Lomé, Togo" }
+  ]
+}
+```
+
+Validation rules:
+
+| Field | Rules |
+| --- | --- |
+| `name` | Required, not blank, 2–255 characters after trimming |
+| `currency` | Required, exactly three letters (ISO 4217); stored uppercase |
+| `stores` | Required, at least one entry |
+| `stores[].name` | Optional, at most 255 characters; blank values are stored as `null` |
+| `stores[].location` | Required, not blank, at most 255 characters after trimming |
+
+Response `201 Created`:
+
+```json
+{
+  "id": "bd8f8f95-5a27-4a6d-9e6b-0f6c3f2b49a1",
+  "name": "Kora Retail",
+  "currency": "XOF",
+  "ownerId": "61d252f5-d9b2-4760-aee5-972e90083712",
+  "stores": [
+    {
+      "id": "1b4f2d30-3b3e-4f8b-9a35-0a3f54e5c9f0",
+      "enterpriseId": "bd8f8f95-5a27-4a6d-9e6b-0f6c3f2b49a1",
+      "name": "Downtown",
+      "location": "Lomé, Togo",
+      "createdAt": "2026-11-14T09:12:45.129Z",
+      "updatedAt": "2026-11-14T09:12:45.129Z"
+    }
+  ],
+  "createdAt": "2026-11-14T09:12:45.129Z",
+  "updatedAt": "2026-11-14T09:12:45.129Z"
+}
+```
+
+Errors:
+
+| Status | Code | Cause |
+| --- | --- | --- |
+| `400` | `VALIDATION_FAILED` | One or more fields invalid, or `stores` is empty |
+| `400` | `AT_LEAST_ONE_STORE_REQUIRED` | `stores` is missing or empty |
+| `400` | `INVALID_ENTERPRISE_NAME` | Name is blank or has an invalid length after trimming |
+| `401` | `UNAUTHORIZED` | Missing or invalid access token |
+
+---
+
+### 10. List my enterprises
+
+```http
+GET /api/enterprises
+Authorization: Bearer <accessToken>
+```
+
+Returns every enterprise the caller owns or is a member of, sorted by name.
+
+Response `200 OK`:
+
+```json
+[
+  {
+    "id": "bd8f8f95-5a27-4a6d-9e6b-0f6c3f2b49a1",
+    "name": "Kora Retail",
+    "currency": "XOF",
+    "ownerId": "61d252f5-d9b2-4760-aee5-972e90083712",
+    "stores": [
+      {
+        "id": "1b4f2d30-3b3e-4f8b-9a35-0a3f54e5c9f0",
+        "enterpriseId": "bd8f8f95-5a27-4a6d-9e6b-0f6c3f2b49a1",
+        "name": "Downtown",
+        "location": "Lomé, Togo",
+        "createdAt": "2026-11-14T09:12:45.129Z",
+        "updatedAt": "2026-11-14T09:12:45.129Z"
+      }
+    ],
+    "createdAt": "2026-11-14T09:12:45.129Z",
+    "updatedAt": "2026-11-14T09:12:45.129Z"
+  }
+]
+```
+
+Errors:
+
+| Status | Code | Cause |
+| --- | --- | --- |
+| `401` | `UNAUTHORIZED` | Missing or invalid access token |
+
+---
+
+### 11. Get an enterprise
+
+```http
+GET /api/enterprises/{id}
+Authorization: Bearer <accessToken>
+```
+
+Returns an enterprise the caller owns or is a member of. Enterprises the caller cannot access are
+reported as not found, so the endpoint does not reveal whether they exist.
+
+Response `200 OK`: same shape as the create response.
+
+Errors:
+
+| Status | Code | Cause |
+| --- | --- | --- |
+| `401` | `UNAUTHORIZED` | Missing or invalid access token |
+| `404` | `ENTERPRISE_NOT_FOUND` | Enterprise does not exist or is not accessible to the caller |
+
+---
+
+### 12. Update an enterprise
+
+```http
+PUT /api/enterprises/{id}
+Content-Type: application/json
+Authorization: Bearer <accessToken>
+```
+
+Only the owner of the enterprise can update it. Members who are not the owner receive `403`. Omitted
+fields keep their current value; at least one field must be provided.
+
+Request:
+
+```json
+{
+  "name": "Kora Retail Group",
+  "currency": "EUR"
+}
+```
+
+Response `200 OK`: the updated enterprise, in the same shape as the create response.
+
+Errors:
+
+| Status | Code | Cause |
+| --- | --- | --- |
+| `400` | `VALIDATION_FAILED` | A provided field is invalid |
+| `400` | `NOTHING_TO_UPDATE` | Neither `name` nor `currency` was provided |
+| `401` | `UNAUTHORIZED` | Missing or invalid access token |
+| `403` | `ENTERPRISE_UPDATE_FORBIDDEN` | The caller is a member but not the owner |
+| `404` | `ENTERPRISE_NOT_FOUND` | Enterprise does not exist or is not accessible to the caller |
+
+---
+
+### 13. Stores
+
+```http
+POST   /api/enterprises/{enterpriseId}/stores
+GET    /api/enterprises/{enterpriseId}/stores
+GET    /api/enterprises/{enterpriseId}/stores/{storeId}
+PUT    /api/enterprises/{enterpriseId}/stores/{storeId}
+DELETE /api/enterprises/{enterpriseId}/stores/{storeId}
+```
+
+Every route requires access to the parent enterprise. `POST` and `PUT` accept:
+
+```json
+{
+  "name": "Downtown",
+  "location": "Lomé, Togo"
+}
+```
+
+| Field | Rules |
+| --- | --- |
+| `name` | Optional, at most 255 characters; blank values are stored as `null` |
+| `location` | Required on create, at most 255 characters after trimming. On update, omit to keep the current value |
+
+`DELETE` returns `204 No Content`. The last remaining store of an enterprise cannot be deleted
+(`409 LAST_STORE`), which preserves the “at least one store” invariant.
+
+Errors:
+
+| Status | Code | Cause |
+| --- | --- | --- |
+| `400` | `VALIDATION_FAILED` | A provided field is invalid |
+| `400` | `INVALID_STORE_LOCATION` | Location is blank after trimming |
+| `400` | `NOTHING_TO_UPDATE` | Neither `name` nor `location` was provided on update |
+| `401` | `UNAUTHORIZED` | Missing or invalid access token |
+| `404` | `ENTERPRISE_NOT_FOUND` | Enterprise does not exist or is not accessible |
+| `404` | `STORE_NOT_FOUND` | Store does not exist in this enterprise |
+| `409` | `LAST_STORE` | The store is the last store of the enterprise |
+
+---
+
+### 14. Product categories
+
+```http
+POST /api/categories
+GET  /api/categories
+GET  /api/categories/{id}
+PUT  /api/categories/{id}
+```
+
+Categories are global lookup values shared by all enterprises. Names are unique, compared
+case-insensitively. A category cannot be deleted while products reference it.
+
+Request and response:
+
+```json
+{
+  "id": "a0f0d0f4-67c1-4a10-8c01-5bc6c4e04a75",
+  "name": "Food",
+  "createdAt": "2026-11-28T09:12:45.129Z",
+  "updatedAt": "2026-11-28T09:12:45.129Z"
+}
+```
+
+`POST` and `PUT` accept `{ "name": "Food" }` where `name` is required, not blank, and at most 255
+characters after trimming.
+
+Errors:
+
+| Status | Code | Cause |
+| --- | --- | --- |
+| `400` | `VALIDATION_FAILED` | Name is missing, blank, or too long |
+| `401` | `UNAUTHORIZED` | Missing or invalid access token |
+| `404` | `CATEGORY_NOT_FOUND` | Category does not exist |
+| `409` | `CATEGORY_ALREADY_EXISTS` | Another category already uses the name |
+
+---
+
+### 15. Products and variants
+
+```http
+POST /api/enterprises/{enterpriseId}/products
+GET  /api/enterprises/{enterpriseId}/products
+GET  /api/enterprises/{enterpriseId}/products/{productId}
+PUT  /api/enterprises/{enterpriseId}/products/{productId}
+
+POST /api/enterprises/{enterpriseId}/products/{productId}/variants
+GET  /api/enterprises/{enterpriseId}/products/{productId}/variants
+GET  /api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}
+PUT  /api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}
+```
+
+A product belongs to one enterprise and one category. Product names are unique per enterprise,
+case-insensitively. Every variant belongs to a product and carries a measurement `unit` and a
+globally unique `sku`.
+
+Create a product:
+
+```json
+{
+  "name": "Green Olive",
+  "categoryId": "a0f0d0f4-67c1-4a10-8c01-5bc6c4e04a75"
+}
+```
+
+Create a variant:
+
+```json
+{
+  "name": "450g",
+  "unit": "GRAM",
+  "sku": "OLV-GREEN-450G"
+}
+```
+
+`unit` is one of `GRAM`, `KILOGRAM`, `MILLILITER`, `LITER`, or `PIECE`.
+
+Variant response:
+
+```json
+{
+  "id": "7a3b9c0d-2e1f-4a6b-9c8d-1e2f3a4b5c6d",
+  "productId": "d2f9e4a1-7b3c-4d55-9e21-6a8b7c9d0e1f",
+  "name": "450g",
+  "unit": "GRAM",
+  "sku": "OLV-GREEN-450G",
+  "createdAt": "2026-11-28T09:12:45.129Z",
+  "updatedAt": "2026-11-28T09:12:45.129Z"
+}
+```
+
+Update requests may provide any subset of `name`, `categoryId` (products) or `name`, `unit`, `sku`
+(variants); at least one field is required.
+
+Errors:
+
+| Status | Code | Cause |
+| --- | --- | --- |
+| `400` | `VALIDATION_FAILED` | A provided field is invalid |
+| `400` | `NOTHING_TO_UPDATE` | No updatable field was provided |
+| `401` | `UNAUTHORIZED` | Missing or invalid access token |
+| `404` | `ENTERPRISE_NOT_FOUND` | Enterprise does not exist or is not accessible |
+| `404` | `CATEGORY_NOT_FOUND` | Category does not exist |
+| `404` | `PRODUCT_NOT_FOUND` | Product does not exist in this enterprise |
+| `404` | `VARIANT_NOT_FOUND` | Variant does not exist for this product |
+| `409` | `PRODUCT_ALREADY_EXISTS` | A product with this name already exists in the enterprise |
+| `409` | `SKU_ALREADY_EXISTS` | A variant already uses this SKU |
+
+---
+
+### 16. Stock levels
+
+```http
+POST /api/enterprises/{enterpriseId}/stores/{storeId}/stock
+GET  /api/enterprises/{enterpriseId}/stores/{storeId}/stock
+GET  /api/enterprises/{enterpriseId}/stores/{storeId}/stock/{stockId}
+```
+
+A stock level is the available quantity of one product variant in one store. The pair
+(`storeId`, `variantId`) is unique. The variant must belong to a product of the same enterprise.
+
+Open a stock level:
+
+```json
+{
+  "variantId": "7a3b9c0d-2e1f-4a6b-9c8d-1e2f3a4b5c6d",
+  "initialQuantity": 120
+}
+```
+
+`initialQuantity` is optional and defaults to `0`. A positive value also records an `IN` movement so
+that the movement history always explains the current quantity.
+
+Response:
+
+```json
+{
+  "id": "c7e1a2b3-4d5f-4a6b-8c9d-0e1f2a3b4c5d",
+  "storeId": "1b4f2d30-3b3e-4f8b-9a35-0a3f54e5c9f0",
+  "variantId": "7a3b9c0d-2e1f-4a6b-9c8d-1e2f3a4b5c6d",
+  "variantName": "450g",
+  "unit": "GRAM",
+  "sku": "OLV-GREEN-450G",
+  "productId": "d2f9e4a1-7b3c-4d55-9e21-6a8b7c9d0e1f",
+  "productName": "Green Olive",
+  "categoryId": "a0f0d0f4-67c1-4a10-8c01-5bc6c4e04a75",
+  "categoryName": "Food",
+  "quantity": 120.000,
+  "createdAt": "2026-11-28T09:12:45.129Z",
+  "updatedAt": "2026-11-28T09:12:45.129Z"
+}
+```
+
+Errors:
+
+| Status | Code | Cause |
+| --- | --- | --- |
+| `400` | `VALIDATION_FAILED` | Missing variant or invalid initial quantity |
+| `401` | `UNAUTHORIZED` | Missing or invalid access token |
+| `404` | `ENTERPRISE_NOT_FOUND` | Enterprise does not exist or is not accessible |
+| `404` | `STORE_NOT_FOUND` | Store does not exist in this enterprise |
+| `404` | `VARIANT_NOT_FOUND` | Variant does not exist in this enterprise |
+| `409` | `STOCK_ALREADY_EXISTS` | This variant already has a stock level in the store |
+
+---
+
+### 17. Stock movements
+
+```http
+POST /api/enterprises/{enterpriseId}/stores/{storeId}/stock/{stockId}/movements
+GET  /api/enterprises/{enterpriseId}/stores/{storeId}/stock/{stockId}/movements
+```
+
+A movement records an inbound (`IN`) or outbound (`OUT`) quantity at a point in time and updates the
+stock quantity atomically. `OUT` movements cannot exceed the available quantity.
+
+Request:
+
+```json
+{
+  "type": "OUT",
+  "quantity": 24,
+  "occurredAt": "2026-11-28T10:15:30Z"
+}
+```
+
+| Field | Rules |
+| --- | --- |
+| `type` | Required; `IN` or `OUT` |
+| `quantity` | Required, greater than zero, at most 11 integer and 3 decimal digits |
+| `occurredAt` | Optional ISO-8601 instant; defaults to now |
+
+Response `201 Created`:
+
+```json
+{
+  "id": "f1e2d3c4-b5a6-4789-8abc-def012345678",
+  "stockId": "c7e1a2b3-4d5f-4a6b-8c9d-0e1f2a3b4c5d",
+  "type": "OUT",
+  "quantity": 24.000,
+  "occurredAt": "2026-11-28T10:15:30Z",
+  "createdAt": "2026-11-28T10:15:30.129Z",
+  "updatedAt": "2026-11-28T10:15:30.129Z"
+}
+```
+
+`GET` returns the movement history of the stock level, most recent first.
+
+Errors:
+
+| Status | Code | Cause |
+| --- | --- | --- |
+| `400` | `VALIDATION_FAILED` | Missing type or invalid quantity |
+| `400` | `INVALID_MOVEMENT_QUANTITY` | Quantity is not greater than zero |
+| `400` | `INSUFFICIENT_STOCK` | `OUT` quantity exceeds the available quantity |
+| `401` | `UNAUTHORIZED` | Missing or invalid access token |
+| `404` | `ENTERPRISE_NOT_FOUND` | Enterprise does not exist or is not accessible |
+| `404` | `STORE_NOT_FOUND` | Store does not exist in this enterprise |
+| `404` | `STOCK_NOT_FOUND` | Stock level does not exist in this store |
+
+---
+
+### 18. Health
 
 ```http
 GET /actuator/health
@@ -703,8 +1158,9 @@ All documentation endpoints are public (explicitly permitted in `SecurityConfig`
 ### Build-time generation
 
 `OpenApiDocumentationTest` boots the application on a random port, downloads
-`/v3/api-docs.yaml`, verifies that the expected auth paths and the `bearerAuth` scheme are present,
-and writes the result to `target/openapi.yaml`. The test runs during the Maven `test` phase, so:
+`/v3/api-docs.yaml`, verifies that the expected auth, enterprise, store, product, variant, category,
+stock, and movement paths and the `bearerAuth` scheme are present, and writes the result to
+`target/openapi.yaml`. The test runs during the Maven `test` phase, so:
 
 ```bash
 ./mvnw verify
@@ -859,12 +1315,24 @@ Credential and (future) OAuth accounts. One row per provider per user.
 | `users_roles` | User ↔ role many-to-many |
 | `roles_permissions` | Role ↔ permission many-to-many |
 | `enterprises` | Enterprise owned by a user (`ownerId`), with ISO-4217 `currency` |
-| `stores` | Store belonging to an enterprise (`location`) |
+| `stores` | Store belonging to an enterprise, with optional `name` and required `location` |
 | `enterprises_users` | Enterprise membership many-to-many |
 | `store_users` | Store membership many-to-many |
+| `categories` | Global product categories with unique `name` |
+| `products` | Enterprise product catalogue (`enterpriseId`, `categoryId`, unique name per enterprise) |
+| `product_variants` | Variant of a product (`name`, `unit`, globally unique `sku`) |
+| `stocks` | Available `quantity` of one variant in one store (unique `storeId` + `variantId`) |
+| `stock_movements` | Audited `IN`/`OUT` changes to a stock level (`quantity`, `occurredAt`) |
 | `flyway_schema_history` | Migration bookkeeping |
 
-All foreign keys use `ON DELETE CASCADE`. Indexes exist on foreign-key columns.
+All foreign keys use `ON DELETE CASCADE`, except `products.categoryId`, which uses
+`ON DELETE RESTRICT` so a category in use cannot be removed. Indexes exist on foreign-key columns.
+
+Inventory invariants enforced by the schema:
+
+- `stocks.quantity >= 0` and a unique (`storeId`, `variantId`) pair.
+- `stock_movements.type` is `IN` or `OUT`, and `stock_movements.quantity > 0`.
+- `product_variants.sku` is globally unique.
 
 ---
 
@@ -876,14 +1344,32 @@ All foreign keys use `ON DELETE CASCADE`. Indexes exist on foreign-key columns.
 | `INVALID_REQUEST_BODY` | `400` | Body missing, malformed, or unreadable JSON |
 | `MISSING_PARAMETER` | `400` | Required query parameter missing |
 | `VERIFICATION_FAILED` | `400` | Verification code invalid or expired |
+| `INVALID_ENTERPRISE_NAME` | `400` | Enterprise name is blank or has an invalid length after trimming |
+| `AT_LEAST_ONE_STORE_REQUIRED` | `400` | An enterprise was submitted without any store |
+| `INVALID_STORE_LOCATION` | `400` | Store location is blank after trimming |
+| `INVALID_MOVEMENT_QUANTITY` | `400` | Movement quantity is not greater than zero |
+| `INSUFFICIENT_STOCK` | `400` | OUT movement exceeds the available quantity |
+| `NOTHING_TO_UPDATE` | `400` | Update request contains no fields |
 | `INVALID_CREDENTIALS` | `401` | Wrong email or password |
 | `INVALID_TOKEN` | `401` | JWT invalid, expired, wrong type, revoked, or missing |
 | `UNAUTHORIZED` | `401` | Authentication required |
 | `EMAIL_NOT_VERIFIED` | `403` | Account exists but email is unverified |
 | `ACCESS_DENIED` | `403` | Authenticated but not permitted |
+| `ENTERPRISE_UPDATE_FORBIDDEN` | `403` | Caller is a member but not the owner of the enterprise |
 | `RESOURCE_NOT_FOUND` | `404` | No route/resource |
+| `ENTERPRISE_NOT_FOUND` | `404` | Enterprise does not exist or is not accessible to the caller |
+| `STORE_NOT_FOUND` | `404` | Store does not exist in the enterprise |
+| `CATEGORY_NOT_FOUND` | `404` | Category does not exist |
+| `PRODUCT_NOT_FOUND` | `404` | Product does not exist in the enterprise |
+| `VARIANT_NOT_FOUND` | `404` | Variant does not exist for the product |
+| `STOCK_NOT_FOUND` | `404` | Stock level does not exist in the store |
 | `METHOD_NOT_ALLOWED` | `405` | HTTP method unsupported for route |
 | `EMAIL_ALREADY_EXISTS` | `409` | Duplicate account email |
+| `CATEGORY_ALREADY_EXISTS` | `409` | Another category already uses the name |
+| `PRODUCT_ALREADY_EXISTS` | `409` | A product with this name already exists in the enterprise |
+| `SKU_ALREADY_EXISTS` | `409` | A variant already uses this SKU |
+| `STOCK_ALREADY_EXISTS` | `409` | This variant already has a stock level in the store |
+| `LAST_STORE` | `409` | The store is the last store of its enterprise |
 | `DATA_INTEGRITY_VIOLATION` | `409` | Database constraint conflict |
 | `UNSUPPORTED_MEDIA_TYPE` | `415` | Invalid `Content-Type` |
 | `EMAIL_SENDING_FAILED` | `500` | SMTP delivery failed (sign-up logs this and still returns `201`) |
@@ -985,6 +1471,13 @@ secret is needed; `GITHUB_TOKEN` is provided by GitHub.
 - `/api/auth/me`, `/api/auth/refresh`, `/api/auth/sign-out`, and `/api/auth/resend-verification`
   require a valid access token. Email-verification status is not part of the authorization decision.
 - `/api/auth/me` returns only the caller's own profile; it cannot be used to look up other users.
+- Enterprise read access is limited to the owner and members. Only the owner can update an
+  enterprise; other members receive `403 ENTERPRISE_UPDATE_FORBIDDEN`.
+- Stores, products, variants, stock, and movements are scoped to an enterprise the caller can
+  access. Resources outside that scope are reported as `404`, never as `403`, so identifiers cannot
+  be probed.
+- Stock movements update quantities in a transaction and lock the stock row (`PESSIMISTIC_WRITE`),
+  preventing concurrent `OUT` movements from overselling the same variant.
 - Because refresh requires a valid access token, a client whose access token has expired must sign
   in again rather than refreshing.
 - Deleting a session revokes both token types because access-token authentication checks the session.
