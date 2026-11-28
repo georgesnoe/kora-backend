@@ -4,6 +4,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
@@ -41,12 +42,26 @@ public class Enterprise extends BaseEntity {
   @Builder.Default
   private Set<User> users = new LinkedHashSet<>();
 
+  @OneToMany(mappedBy = "enterprise", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
+  @Builder.Default
+  private Set<Store> stores = new LinkedHashSet<>();
+
   public void addUser(User user) {
     users.add(user);
   }
 
   public void removeUser(User user) {
     users.remove(user);
+  }
+
+  public void addStore(Store store) {
+    stores.add(store);
+    store.setEnterprise(this);
+  }
+
+  public void removeStore(Store store) {
+    stores.remove(store);
+    store.setEnterprise(null);
   }
 
 }

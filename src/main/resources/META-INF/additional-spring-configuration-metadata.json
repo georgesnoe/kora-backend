@@ -1,0 +1,49 @@
+{
+  "properties": [
+    {
+      "name": "app.jwt.secret",
+      "type": "java.lang.String",
+      "description": "App secret key."
+    },
+    {
+      "name": "app.jwt.issuer",
+      "type": "java.lang.String",
+      "description": "JWT issuer name."
+    },
+    {
+      "name": "app.jwt.access-token-ttl",
+      "type": "java.lang.String",
+      "description": "Authentication access token ttl. Should be lower than refresh-token-ttl."
+    },
+    {
+      "name": "app.jwt.refresh-token-ttl",
+      "type": "java.lang.String",
+      "description": "Authentication refresh token ttl. Should be higher than access-token-ttl."
+    },
+    {
+      "name": "app.verification.code-length",
+      "type": "java.lang.String",
+      "description": "App verification code length."
+    },
+    {
+      "name": "app.verification.ttl",
+      "type": "java.lang.String",
+      "description": "App verification code ttl."
+    },
+    {
+      "name": "app.verification.verify-url",
+      "type": "java.lang.String",
+      "description": "App verification code url."
+    },
+    {
+      "name": "app.mail.from",
+      "type": "java.lang.String",
+      "description": "App verification code e-mail issuer."
+    },
+    {
+      "name": "app.mail.from-name",
+      "type": "java.lang.String",
+      "description": "App verification code e-mail issuer name."
+    }
+  ]
+}
