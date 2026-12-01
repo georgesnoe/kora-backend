@@ -24,4 +24,12 @@ public interface StockRepository extends JpaRepository<Stock, String> {
 
 	boolean existsByStoreIdAndVariantId(String storeId, String variantId);
 
+	java.util.Optional<Stock> findByStoreIdAndVariantId(String storeId, String variantId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select s from Stock s where s.store.id = :storeId and s.variant.id = :variantId")
+	java.util.Optional<Stock> findByStoreIdAndVariantIdForUpdate(
+			@Param("storeId") String storeId,
+			@Param("variantId") String variantId);
+
 }

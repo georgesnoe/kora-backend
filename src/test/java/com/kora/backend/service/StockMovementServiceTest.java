@@ -75,7 +75,7 @@ class StockMovementServiceTest {
 				new CreateStockMovementRequest(
 						MovementType.IN, new BigDecimal("5"), NOW));
 
-		assertThat(stock.getQuantity()).isEqualByComparingTo("15");
+		assertThat(stock.getAvailable()).isEqualByComparingTo("15");
 		assertThat(response.id()).isEqualTo("movement-1");
 		assertThat(response.type()).isEqualTo(MovementType.IN);
 		assertThat(response.quantity()).isEqualByComparingTo("5");
@@ -101,7 +101,7 @@ class StockMovementServiceTest {
 				new CreateStockMovementRequest(
 						MovementType.OUT, new BigDecimal("4"), NOW));
 
-		assertThat(stock.getQuantity()).isEqualByComparingTo("6");
+		assertThat(stock.getAvailable()).isEqualByComparingTo("6");
 	}
 
 	@Test
@@ -123,7 +123,7 @@ class StockMovementServiceTest {
 				.isInstanceOf(BadRequestException.class)
 				.hasMessage("Only 10 units are available in this stock level");
 
-		assertThat(stock.getQuantity()).isEqualByComparingTo("10");
+		assertThat(stock.getAvailable()).isEqualByComparingTo("10");
 		verify(stockRepository, never()).save(any(Stock.class));
 		verify(movementRepository, never()).save(any(StockMovement.class));
 	}
@@ -145,7 +145,9 @@ class StockMovementServiceTest {
 
 	private Stock stock(Store store, String quantity) {
 		Stock stock = Stock.builder()
-				.quantity(new BigDecimal(quantity))
+				.available(new BigDecimal(quantity))
+				.reserved(BigDecimal.ZERO)
+				.averageCost(BigDecimal.ZERO)
 				.store(store)
 				.build();
 		stock.setId("stock-1");

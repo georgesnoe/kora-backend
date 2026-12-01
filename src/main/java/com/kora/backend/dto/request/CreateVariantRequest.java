@@ -1,5 +1,6 @@
 package com.kora.backend.dto.request;
 
+import com.kora.backend.entity.TrackingMode;
 import com.kora.backend.entity.Unit;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -12,5 +13,7 @@ public record CreateVariantRequest(
 
 		@Schema(description = "Measurement unit of the variant", example = "GRAM", requiredMode = Schema.RequiredMode.REQUIRED) @NotNull(message = "Unit is required") Unit unit,
 
-		@Schema(description = "Globally unique stock keeping unit", example = "OLV-GREEN-450G", maxLength = 255, requiredMode = Schema.RequiredMode.REQUIRED) @NotBlank(message = "SKU is required") @Size(max = 255, message = "SKU must be at most 255 characters") String sku) {
+		@Schema(description = "Globally unique stock keeping unit", example = "OLV-GREEN-450G", maxLength = 255, requiredMode = Schema.RequiredMode.REQUIRED) @NotBlank(message = "SKU is required") @Size(max = 255, message = "SKU must be at most 255 characters") String sku,
+
+		@Schema(description = "Stock tracking mode; defaults to NONE when omitted", example = "BATCH", requiredMode = Schema.RequiredMode.NOT_REQUIRED) TrackingMode trackingMode) {
 }

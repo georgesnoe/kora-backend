@@ -29,7 +29,11 @@ public record StockResponse(
 
 		@Schema(description = "Category name", example = "Food", requiredMode = Schema.RequiredMode.REQUIRED) String categoryName,
 
-		@Schema(description = "Currently available quantity", example = "120.000", requiredMode = Schema.RequiredMode.REQUIRED) BigDecimal quantity,
+		@Schema(description = "Physical quantity on hand in the variant's base stock unit", example = "120.000", requiredMode = Schema.RequiredMode.REQUIRED) BigDecimal available,
+
+		@Schema(description = "Quantity reserved for documents but not yet issued", example = "10.000", requiredMode = Schema.RequiredMode.REQUIRED) BigDecimal reserved,
+
+		@Schema(description = "Weighted average unit cost (CUMP)", example = "1250.0000", requiredMode = Schema.RequiredMode.REQUIRED) BigDecimal averageCost,
 
 		@Schema(description = "Creation timestamp in UTC", example = "2026-11-28T09:12:45.129Z", requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
 
@@ -47,7 +51,9 @@ public record StockResponse(
 				stock.getVariant().getProduct().getName(),
 				stock.getVariant().getProduct().getCategory().getId(),
 				stock.getVariant().getProduct().getCategory().getName(),
-				stock.getQuantity(),
+				stock.getAvailable(),
+				stock.getReserved(),
+				stock.getAverageCost(),
 				stock.getCreatedAt(),
 				stock.getUpdatedAt());
 	}

@@ -54,7 +54,9 @@ public class StockService {
 				: request.initialQuantity();
 
 		Stock stock = Stock.builder()
-				.quantity(quantity)
+				.available(quantity)
+				.reserved(BigDecimal.ZERO)
+				.averageCost(BigDecimal.ZERO)
 				.store(store)
 				.variant(variant)
 				.build();

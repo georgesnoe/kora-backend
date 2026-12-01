@@ -89,6 +89,38 @@ class OpenApiDocumentationTest {
 		assertThat(yaml).contains("StockResponse");
 		assertThat(yaml).contains("StockMovementResponse");
 
+		// Complete inventory domain: variant tracking, purchasing, sales and stock operations.
+		assertThat(yaml).contains("/api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}/packagings");
+		assertThat(yaml).contains("/api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}/batches");
+		assertThat(yaml).contains("/api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}/serial-numbers");
+		assertThat(yaml).contains("/api/enterprises/{enterpriseId}/suppliers");
+		assertThat(yaml).contains("/api/enterprises/{enterpriseId}/purchase-orders");
+		assertThat(yaml).contains("/api/enterprises/{enterpriseId}/purchase-orders/{orderId}/receive");
+		assertThat(yaml).contains("/api/enterprises/{enterpriseId}/stores/{storeId}/sales");
+		assertThat(yaml).contains("/api/enterprises/{enterpriseId}/stores/{storeId}/sales/{saleId}/payments");
+		assertThat(yaml).contains("/api/enterprises/{enterpriseId}/transfers");
+		assertThat(yaml).contains("/api/enterprises/{enterpriseId}/stores/{storeId}/inventories");
+		assertThat(yaml).contains("createPackaging");
+		assertThat(yaml).contains("createBatch");
+		assertThat(yaml).contains("createSerialNumber");
+		assertThat(yaml).contains("createSupplier");
+		assertThat(yaml).contains("createPurchaseOrder");
+		assertThat(yaml).contains("receivePurchaseOrder");
+		assertThat(yaml).contains("createSale");
+		assertThat(yaml).contains("createPayment");
+		assertThat(yaml).contains("createTransfer");
+		assertThat(yaml).contains("createInventory");
+		assertThat(yaml).contains("PackagingResponse");
+		assertThat(yaml).contains("BatchResponse");
+		assertThat(yaml).contains("SerialNumberResponse");
+		assertThat(yaml).contains("SupplierResponse");
+		assertThat(yaml).contains("PurchaseOrderResponse");
+		assertThat(yaml).contains("SaleResponse");
+		assertThat(yaml).contains("PaymentResponse");
+		assertThat(yaml).contains("TransferResponse");
+		assertThat(yaml).contains("InventoryResponse");
+		assertThat(yaml).contains("ReceivePurchaseOrderRequest");
+
 		Path output = Path.of("target", "openapi.yaml");
 		Files.createDirectories(output.getParent());
 		Files.writeString(output, yaml);

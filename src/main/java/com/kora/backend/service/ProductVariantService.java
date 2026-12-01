@@ -5,6 +5,7 @@ import com.kora.backend.dto.request.UpdateVariantRequest;
 import com.kora.backend.dto.response.VariantResponse;
 import com.kora.backend.entity.Product;
 import com.kora.backend.entity.ProductVariant;
+import com.kora.backend.entity.TrackingMode;
 import com.kora.backend.exception.BadRequestException;
 import com.kora.backend.exception.ConflictException;
 import com.kora.backend.exception.NotFoundException;
@@ -45,6 +46,8 @@ public class ProductVariantService {
 				.name(normalizeName(request.name()))
 				.unit(request.unit())
 				.sku(sku)
+				.trackingMode(request.trackingMode() == null
+						? TrackingMode.NONE : request.trackingMode())
 				.product(product)
 				.build();
 
@@ -84,10 +87,11 @@ public class ProductVariantService {
 
 		ProductVariant variant = requireVariant(principal, enterpriseId, productId, variantId);
 
-		if (request.name() == null && request.unit() == null && request.sku() == null) {
+		if (request.name() == null && request.unit() == null
+				&& request.sku() == null && request.trackingMode() == null) {
 			throw new BadRequestException(
 					"NOTHING_TO_UPDATE",
-					"At least one of 'name', 'unit' or 'sku' must be provided");
+					"At least one of 'name', 'unit', 'sku' or 'trackingMode' must be provided");
 		}
 
 		if (request.name() != null) {
@@ -96,6 +100,10 @@ public class ProductVariantService {
 
 		if (request.unit() != null) {
 			variant.setUnit(request.unit());
+		}
+
+		if (request.trackingMode() != null) {
+			variant.setTrackingMode(request.trackingMode());
 		}
 
 		if (request.sku() != null) {

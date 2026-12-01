@@ -36,6 +36,21 @@ public class StockMovement extends BaseEntity {
 	@Column(name = "occurredAt", nullable = false)
 	private Instant occurredAt;
 
+	/** Unit cost used for a receipt (nullable for manual and OUT movements). */
+	@Column(name = "unitCost", precision = 14, scale = 4)
+	private BigDecimal unitCost;
+
+	/** Source document type, e.g. PURCHASE_ORDER, SALE, TRANSFER or INVENTORY. */
+	@Column(name = "referenceType")
+	private String referenceType;
+
+	/** Identifier of the source document, when the movement is not manual. */
+	@Column(name = "referenceId")
+	private String referenceId;
+
+	@Column(name = "note")
+	private String note;
+
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "stockId", nullable = false)
 	private Stock stock;

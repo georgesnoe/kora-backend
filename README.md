@@ -2,8 +2,10 @@
 
 REST API for **Kora**, a multi-tenant retail / enterprise management platform. This service owns
 identity and access management (user registration, email verification, credential sign-in, JWT
-session management, roles, permissions) and the inventory domain: enterprises, stores, product
-categories, products, variants, per-store stock levels, and stock movements.
+session management, roles, permissions) and the complete inventory domain: enterprises, stores,
+product categories, products, variants, packaging conversions, lot/serial tracking, per-store stock
+levels with reserved quantity and weighted average cost, stock movements, suppliers, purchase
+orders, sales, payments, stock transfers and stocktaking sessions.
 
 The application is a stateless Spring Boot service. PostgreSQL is the system of record; Flyway owns
 the schema. Access and refresh tokens are signed HS256 JWTs, and refresh tokens are persisted as
@@ -51,8 +53,15 @@ SHA-256 hashes so that sessions can be revoked server-side.
 - Server-side session revocation: every token is bound to a persisted session (`sid` claim).
 - Role-based and permission-based domain model (roles, permissions, `superAdminOnly` flags).
 - Enterprise and store entities with many-to-many user membership.
-- Inventory domain: stores, global product categories, products, variants with units and unique SKUs,
-  per-store stock levels, and audited inbound/outbound stock movements.
+- Inventory domain: stores, global product categories, products, variants with units, unique SKUs
+  and batch/serial tracking modes, packaging conversions, per-store stock levels with available,
+  reserved and weighted average cost (CUMP) quantities, and audited stock movements.
+- Purchasing: enterprise-scoped suppliers, draft purchase orders with lines, partial/complete receipt
+  of goods that updates stock and average cost, and order cancellation.
+- Sales: store-scoped sales with lines and discounts, stock-backed completion, FEFO batch allocation,
+  serial-number consumption, refunds, and partial payments without overpayment.
+- Stock operations: inter-store transfers with ship/complete lifecycle and stocktaking sessions that
+  post theoretical-vs-physical variances as audited adjustments.
 - Consistent JSON error contract for validation, security, and unexpected failures.
 - Flyway migrations on startup, Hibernate schema validation (`ddl-auto: validate`).
 - Actuator health endpoint for container orchestration.
@@ -109,8 +118,8 @@ backend/
     │   │   ├── config/             # Jwt/Mail/Verification properties, SecurityConfig, OpenApiConfig
     │   │   ├── controller/         # AuthController, EnterpriseController, StoreController, ...
     │   │   ├── dto/
-    │   │   │   ├── request/        # Auth, enterprise, store, category, product, variant, stock
-    │   │   │   └── response/       # Auth, user, enterprise, store, category, product, stock
+    │   │   │   ├── request/        # Auth, catalogue, stock, purchasing, sales, transfers, counts
+    │   │   │   └── response/       # Auth, catalogue, stock, purchasing, sales, transfers, counts
     │   │   ├── entity/             # User, Account, Session, Enterprise, Store, Product, Stock, ...
     │   │   ├── exception/          # ApiException hierarchy + GlobalExceptionHandler
     │   │   ├── repository/         # Spring Data JPA repositories
@@ -119,7 +128,7 @@ backend/
     │   │   └── util/               # HashingUtils
     │   └── resources/
     │       ├── application.yaml
-    │       ├── db/migration/       # V1–V4 Flyway migrations
+    │       ├── db/migration/       # V1–V5 Flyway migrations
     │       └── templates/email/    # verify-account.html
     └── test/java/com/kora/backend/ # Spring context test + OpenAPI generation test
 ```
@@ -336,6 +345,36 @@ error is not a field-validation error.
 | `GET` | `/api/enterprises/{enterpriseId}/stores/{storeId}/stock/{stockId}` | Bearer access token | `200` | Get a stock level |
 | `POST` | `/api/enterprises/{enterpriseId}/stores/{storeId}/stock/{stockId}/movements` | Bearer access token | `201` | Record an IN or OUT movement |
 | `GET` | `/api/enterprises/{enterpriseId}/stores/{storeId}/stock/{stockId}/movements` | Bearer access token | `200` | List the movements of a stock level |
+| `POST`, `GET` | `/api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}/packagings` | Bearer access token | `201`, `200` | Create / list packaging conversions |
+| `PUT`, `DELETE` | `/api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}/packagings/{packagingId}` | Bearer access token | `200`, `204` | Update / delete a packaging |
+| `POST`, `GET` | `/api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}/batches` | Bearer access token | `201`, `200` | Create / list batches |
+| `PUT`, `DELETE` | `/api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}/batches/{batchId}` | Bearer access token | `200`, `204` | Update / delete a batch |
+| `POST`, `GET` | `/api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}/serial-numbers` | Bearer access token | `201`, `200` | Create / list serial numbers |
+| `PUT`, `DELETE` | `/api/enterprises/{enterpriseId}/products/{productId}/variants/{variantId}/serial-numbers/{serialNumberId}` | Bearer access token | `200`, `204` | Update / delete a serial number |
+| `POST`, `GET` | `/api/enterprises/{enterpriseId}/suppliers` | Bearer access token | `201`, `200` | Create / list suppliers |
+| `GET`, `PUT`, `DELETE` | `/api/enterprises/{enterpriseId}/suppliers/{supplierId}` | Bearer access token | `200`, `200`, `204` | Get / update / delete a supplier |
+| `POST`, `GET` | `/api/enterprises/{enterpriseId}/purchase-orders` | Bearer access token | `201`, `200` | Create / list purchase orders |
+| `GET`, `PUT` | `/api/enterprises/{enterpriseId}/purchase-orders/{orderId}` | Bearer access token | `200` | Get / update a purchase order |
+| `POST` | `/api/enterprises/{enterpriseId}/purchase-orders/{orderId}/send` | Bearer access token | `200` | Send a purchase order |
+| `POST` | `/api/enterprises/{enterpriseId}/purchase-orders/{orderId}/receive` | Bearer access token | `200` | Receive goods and update stock |
+| `POST` | `/api/enterprises/{enterpriseId}/purchase-orders/{orderId}/cancel` | Bearer access token | `200` | Cancel a purchase order |
+| `POST`, `GET` | `/api/enterprises/{enterpriseId}/stores/{storeId}/sales` | Bearer access token | `201`, `200` | Create / list sales |
+| `GET`, `PUT` | `/api/enterprises/{enterpriseId}/stores/{storeId}/sales/{saleId}` | Bearer access token | `200` | Get / update a sale |
+| `POST` | `/api/enterprises/{enterpriseId}/stores/{storeId}/sales/{saleId}/complete` | Bearer access token | `200` | Complete a sale and debit stock |
+| `POST` | `/api/enterprises/{enterpriseId}/stores/{storeId}/sales/{saleId}/cancel` | Bearer access token | `200` | Cancel a draft sale |
+| `POST` | `/api/enterprises/{enterpriseId}/stores/{storeId}/sales/{saleId}/refund` | Bearer access token | `200` | Refund a sale and restock |
+| `POST`, `GET` | `/api/enterprises/{enterpriseId}/stores/{storeId}/sales/{saleId}/payments` | Bearer access token | `201`, `200` | Record / list payments |
+| `GET`, `DELETE` | `/api/enterprises/{enterpriseId}/stores/{storeId}/sales/{saleId}/payments/{paymentId}` | Bearer access token | `200`, `204` | Get / delete a payment |
+| `POST`, `GET` | `/api/enterprises/{enterpriseId}/transfers` | Bearer access token | `201`, `200` | Create / list transfers |
+| `GET`, `PUT` | `/api/enterprises/{enterpriseId}/transfers/{transferId}` | Bearer access token | `200` | Get / update a transfer |
+| `POST` | `/api/enterprises/{enterpriseId}/transfers/{transferId}/ship` | Bearer access token | `200` | Debit source stock, mark in transit |
+| `POST` | `/api/enterprises/{enterpriseId}/transfers/{transferId}/complete` | Bearer access token | `200` | Credit destination stock and close |
+| `POST` | `/api/enterprises/{enterpriseId}/transfers/{transferId}/cancel` | Bearer access token | `200` | Cancel a transfer |
+| `POST`, `GET` | `/api/enterprises/{enterpriseId}/stores/{storeId}/inventories` | Bearer access token | `201`, `200` | Create / list stocktaking sessions |
+| `GET`, `PUT` | `/api/enterprises/{enterpriseId}/stores/{storeId}/inventories/{inventoryId}` | Bearer access token | `200` | Get / update a stocktaking session |
+| `POST` | `/api/enterprises/{enterpriseId}/stores/{storeId}/inventories/{inventoryId}/start` | Bearer access token | `200` | Start a stocktaking session |
+| `POST` | `/api/enterprises/{enterpriseId}/stores/{storeId}/inventories/{inventoryId}/complete` | Bearer access token | `200` | Post variance adjustments and close |
+| `POST` | `/api/enterprises/{enterpriseId}/stores/{storeId}/inventories/{inventoryId}/cancel` | Bearer access token | `200` | Cancel a stocktaking session |
 | `GET` | `/actuator/health` | Public | `200` | Service health |
 
 Public routes are `/api/auth/sign-up`, `/api/auth/sign-in`, and both `/api/auth/verify` variants.
@@ -1017,8 +1056,11 @@ GET  /api/enterprises/{enterpriseId}/stores/{storeId}/stock
 GET  /api/enterprises/{enterpriseId}/stores/{storeId}/stock/{stockId}
 ```
 
-A stock level is the available quantity of one product variant in one store. The pair
-(`storeId`, `variantId`) is unique. The variant must belong to a product of the same enterprise.
+A stock level tracks one product variant in one store. The pair (`storeId`, `variantId`) is unique.
+The variant must belong to a product of the same enterprise. It carries the physical quantity
+`available`, the `reserved` quantity promised to documents, and `averageCost` (the weighted average
+unit cost, or CUMP). Documents and manual movements operate on the free quantity
+(`available - reserved`).
 
 Open a stock level:
 
@@ -1046,7 +1088,9 @@ Response:
   "productName": "Green Olive",
   "categoryId": "a0f0d0f4-67c1-4a10-8c01-5bc6c4e04a75",
   "categoryName": "Food",
-  "quantity": 120.000,
+  "available": 120.000,
+  "reserved": 0.000,
+  "averageCost": 0.0000,
   "createdAt": "2026-11-28T09:12:45.129Z",
   "updatedAt": "2026-11-28T09:12:45.129Z"
 }
@@ -1121,7 +1165,44 @@ Errors:
 
 ---
 
-### 18. Health
+### 18. Purchasing, sales, transfers and stocktaking
+
+All resources below are scoped to an enterprise the caller owns or belongs to. Document routes use
+a `DRAFT` → active → terminal lifecycle; lines can only be changed while the document is `DRAFT`.
+
+**Variant master data.** A variant has a `trackingMode` of `NONE`, `BATCH` or `SERIAL`.
+Packagings provide a `conversionFactor` into the variant's base stock unit; the first packaging
+created becomes the default. Batches carry `number`, optional manufacturing/expiry dates and a
+quantity, and are consumed FEFO (earliest expiry first) when a tracked sale is completed. Serial
+numbers are unique per variant and transition between `IN_STOCK`, `RESERVED`, `SOLD`, `RETURNED`,
+`IN_REPAIR` and `SCRAPPED`.
+
+**Suppliers and purchase orders.** Suppliers are enterprise-scoped and may carry a unique `code`,
+contact details, address and tax id. A purchase order references a supplier, a receiving store and
+at least one line (`variantId`, `quantity`, `unitCost`). Its `totalAmount` is derived from the lines.
+`POST /receive` accepts a list of `{lineId, quantity}`; each receipt increases available stock,
+records an `IN` movement and updates the average cost with
+`newAvg = (onHand × oldAvg + receivedQty × unitCost) / (onHand + receivedQty)`. The order becomes
+`PARTIALLY_RECEIVED` or `RECEIVED` depending on the lines.
+
+**Sales and payments.** A sale references a store and at least one line (`variantId`, `quantity`,
+`unitPrice`, optional `discount`); `total` is derived from the lines. Completing a sale checks the
+free stock of every line, debits it, records `OUT` movements, consumes batches/serials when tracked,
+and marks the sale `COMPLETED`. Payments (`amount`, `method`, optional `paidAt`, `reference`) can only
+be added to completed sales and cannot exceed the sale total; `amountPaid` and `amountDue` are
+derived on every sale response. Refunding a completed sale restocks the items and sets `REFUNDED`.
+
+**Transfers.** A transfer requires different source and destination stores. `ship` validates and
+debits source stock, recording an `OUT` movement; `complete` credits destination stock, recording an
+`IN` movement. Cancelling an in-transit transfer returns the stock to the source store.
+
+**Stocktaking.** Opening a session captures each line's `expectedQuantity` from current stock and
+computes `varianceQuantity = countedQuantity - expectedQuantity`. Completing the session posts each
+non-zero variance as a signed stock movement, so the adjustment is auditable.
+
+---
+
+### 19. Health
 
 ```http
 GET /actuator/health
@@ -1320,19 +1401,33 @@ Credential and (future) OAuth accounts. One row per provider per user.
 | `store_users` | Store membership many-to-many |
 | `categories` | Global product categories with unique `name` |
 | `products` | Enterprise product catalogue (`enterpriseId`, `categoryId`, unique name per enterprise) |
-| `product_variants` | Variant of a product (`name`, `unit`, globally unique `sku`) |
-| `stocks` | Available `quantity` of one variant in one store (unique `storeId` + `variantId`) |
-| `stock_movements` | Audited `IN`/`OUT` changes to a stock level (`quantity`, `occurredAt`) |
+| `product_variants` | Variant of a product (`name`, `unit`, globally unique `sku`, `trackingMode`) |
+| `packagings` | Packaging label, `conversionFactor`, barcode and default flag per variant |
+| `batches` | Lot number, manufacturing/expiry dates, quantity and quality status per variant |
+| `serial_numbers` | Unique serial `number` and lifecycle `status` per variant |
+| `stocks` | One variant in one store: `available`, `reserved`, `averageCost` (unique `storeId` + `variantId`) |
+| `stock_movements` | Audited `IN`/`OUT` changes (`quantity`, `occurredAt`, optional document reference and unit cost) |
+| `suppliers` | Enterprise supplier with optional unique `code` and contact details |
+| `purchase_orders` / `purchase_order_lines` | Supplier orders with ordered and received quantities and unit costs |
+| `sales` / `sale_lines` | Store sales with references, totals, statuses and priced lines |
+| `payments` | Payments against a sale (`amount`, `method`, `paidAt`, `reference`) |
+| `transfers` / `transfer_lines` | Inter-store transfers with sent and received quantities |
+| `inventories` / `inventory_lines` | Stocktaking sessions with expected, counted and variance quantities |
 | `flyway_schema_history` | Migration bookkeeping |
 
-All foreign keys use `ON DELETE CASCADE`, except `products.categoryId`, which uses
-`ON DELETE RESTRICT` so a category in use cannot be removed. Indexes exist on foreign-key columns.
+Foreign keys from child rows to their documents, variants, stores and suppliers use
+`ON DELETE CASCADE` or `ON DELETE RESTRICT` so in-use master data cannot be removed. Indexes exist
+on foreign-key columns.
 
 Inventory invariants enforced by the schema:
 
-- `stocks.quantity >= 0` and a unique (`storeId`, `variantId`) pair.
+- `stocks.available >= 0`, `stocks.reserved >= 0` and a unique (`storeId`, `variantId`) pair;
+  services additionally enforce `reserved <= available`.
 - `stock_movements.type` is `IN` or `OUT`, and `stock_movements.quantity > 0`.
-- `product_variants.sku` is globally unique.
+- `product_variants.sku` is globally unique; batch and serial numbers are unique per variant;
+  at most one default packaging exists per variant.
+- `purchase_order_lines.receivedQuantity <= quantity` and `transfer_lines.receivedQuantity <= quantity`.
+- `payments.amount > 0`; application logic prevents the sum of payments exceeding the sale total.
 
 ---
 
@@ -1350,6 +1445,15 @@ Inventory invariants enforced by the schema:
 | `INVALID_MOVEMENT_QUANTITY` | `400` | Movement quantity is not greater than zero |
 | `INSUFFICIENT_STOCK` | `400` | OUT movement exceeds the available quantity |
 | `NOTHING_TO_UPDATE` | `400` | Update request contains no fields |
+| `INVALID_VALUE` | `400` | A required text field is blank after trimming |
+| `INVALID_BATCH_DATES` | `400` | Expiry date precedes manufacturing date |
+| `INVALID_SERIAL_QUANTITY` | `400` | A serialized variant was ordered in fractional units |
+| `INVALID_ORDER_STATUS` / `INVALID_SALE_STATUS` / `INVALID_TRANSFER_STATUS` / `INVALID_INVENTORY_STATUS` | `400` | The requested lifecycle transition is not allowed |
+| `DUPLICATE_VARIANT` / `DUPLICATE_LINE` | `400` | The same variant or line appears twice in a document |
+| `OVER_RECEIPT` / `OVERPAYMENT` | `400` | More goods received or paid than the document allows |
+| `INSUFFICIENT_BATCH_STOCK` / `INSUFFICIENT_SERIAL_STOCK` | `400` | Not enough available batches or serial numbers |
+| `SAME_STORE` | `400` | A transfer's source and destination stores are identical |
+| `INVALID_PAYMENT_AMOUNT` | `400` | Payment amount is not greater than zero |
 | `INVALID_CREDENTIALS` | `401` | Wrong email or password |
 | `INVALID_TOKEN` | `401` | JWT invalid, expired, wrong type, revoked, or missing |
 | `UNAUTHORIZED` | `401` | Authentication required |
@@ -1363,12 +1467,20 @@ Inventory invariants enforced by the schema:
 | `PRODUCT_NOT_FOUND` | `404` | Product does not exist in the enterprise |
 | `VARIANT_NOT_FOUND` | `404` | Variant does not exist for the product |
 | `STOCK_NOT_FOUND` | `404` | Stock level does not exist in the store |
+| `PACKAGING_NOT_FOUND` / `BATCH_NOT_FOUND` / `SERIAL_NUMBER_NOT_FOUND` | `404` | Variant master-data row does not exist |
+| `SUPPLIER_NOT_FOUND` | `404` | Supplier does not exist in the enterprise |
+| `PURCHASE_ORDER_NOT_FOUND` / `PURCHASE_ORDER_LINE_NOT_FOUND` | `404` | Purchase order or line does not exist |
+| `SALE_NOT_FOUND` / `PAYMENT_NOT_FOUND` | `404` | Sale or payment does not exist in the store |
+| `TRANSFER_NOT_FOUND` / `INVENTORY_NOT_FOUND` | `404` | Transfer or stocktaking session does not exist |
 | `METHOD_NOT_ALLOWED` | `405` | HTTP method unsupported for route |
 | `EMAIL_ALREADY_EXISTS` | `409` | Duplicate account email |
 | `CATEGORY_ALREADY_EXISTS` | `409` | Another category already uses the name |
 | `PRODUCT_ALREADY_EXISTS` | `409` | A product with this name already exists in the enterprise |
 | `SKU_ALREADY_EXISTS` | `409` | A variant already uses this SKU |
 | `STOCK_ALREADY_EXISTS` | `409` | This variant already has a stock level in the store |
+| `PACKAGING_ALREADY_EXISTS` / `BATCH_ALREADY_EXISTS` / `SERIAL_NUMBER_ALREADY_EXISTS` | `409` | Duplicate variant master-data value |
+| `SUPPLIER_CODE_ALREADY_EXISTS` / `SUPPLIER_IN_USE` | `409` | Duplicate supplier code or supplier referenced by orders |
+| `PURCHASE_ORDER_REFERENCE_EXISTS` / `SALE_REFERENCE_EXISTS` / `TRANSFER_REFERENCE_EXISTS` / `INVENTORY_REFERENCE_EXISTS` | `409` | Duplicate document reference |
 | `LAST_STORE` | `409` | The store is the last store of its enterprise |
 | `DATA_INTEGRITY_VIOLATION` | `409` | Database constraint conflict |
 | `UNSUPPORTED_MEDIA_TYPE` | `415` | Invalid `Content-Type` |
@@ -1473,11 +1585,12 @@ secret is needed; `GITHUB_TOKEN` is provided by GitHub.
 - `/api/auth/me` returns only the caller's own profile; it cannot be used to look up other users.
 - Enterprise read access is limited to the owner and members. Only the owner can update an
   enterprise; other members receive `403 ENTERPRISE_UPDATE_FORBIDDEN`.
-- Stores, products, variants, stock, and movements are scoped to an enterprise the caller can
-  access. Resources outside that scope are reported as `404`, never as `403`, so identifiers cannot
+- Stores, products, variants, stock, movements, suppliers, documents and payments are scoped to an
+  enterprise the caller can access. Resources outside that scope are reported as `404`, never as `403`, so identifiers cannot
   be probed.
-- Stock movements update quantities in a transaction and lock the stock row (`PESSIMISTIC_WRITE`),
-  preventing concurrent `OUT` movements from overselling the same variant.
+- Stock movements, purchase receipts, sale completions, transfers and stocktaking adjustments update
+  quantities in a transaction and lock the stock row (`PESSIMISTIC_WRITE`), preventing concurrent
+  `OUT` movements from overselling the same variant.
 - Because refresh requires a valid access token, a client whose access token has expired must sign
   in again rather than refreshing.
 - Deleting a session revokes both token types because access-token authentication checks the session.

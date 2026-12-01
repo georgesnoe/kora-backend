@@ -46,16 +46,18 @@ public class StockMovementService {
 		}
 
 		if (request.type() == MovementType.OUT
-				&& stock.getQuantity().compareTo(quantity) < 0) {
+				&& stock.freeQuantity().compareTo(quantity) < 0) {
 			throw new BadRequestException(
 					"INSUFFICIENT_STOCK",
-					"Only " + stock.getQuantity().toPlainString()
+					"Only " + stock.freeQuantity().toPlainString()
 							+ " units are available in this stock level");
 		}
 
-		stock.setQuantity(request.type() == MovementType.IN
-				? stock.getQuantity().add(quantity)
-				: stock.getQuantity().subtract(quantity));
+		if (request.type() == MovementType.IN) {
+			stock.setAvailable(stock.getAvailable().add(quantity));
+		} else {
+			stock.issue(quantity);
+		}
 		stockRepository.save(stock);
 
 		StockMovement movement = StockMovement.builder()

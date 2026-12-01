@@ -1,6 +1,7 @@
 package com.kora.backend.dto.response;
 
 import com.kora.backend.entity.ProductVariant;
+import com.kora.backend.entity.TrackingMode;
 import com.kora.backend.entity.Unit;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -18,6 +19,8 @@ public record VariantResponse(
 
 		@Schema(description = "Globally unique stock keeping unit", example = "OLV-GREEN-450G", requiredMode = Schema.RequiredMode.REQUIRED) String sku,
 
+		@Schema(description = "Stock tracking mode", example = "BATCH", requiredMode = Schema.RequiredMode.REQUIRED) TrackingMode trackingMode,
+
 		@Schema(description = "Creation timestamp in UTC", example = "2026-11-28T09:12:45.129Z", requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
 
 		@Schema(description = "Last update timestamp in UTC", example = "2026-11-28T09:12:45.129Z", requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt) {
@@ -29,6 +32,7 @@ public record VariantResponse(
 				variant.getName(),
 				variant.getUnit(),
 				variant.getSku(),
+				variant.getTrackingMode(),
 				variant.getCreatedAt(),
 				variant.getUpdatedAt());
 	}
