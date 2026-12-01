@@ -77,7 +77,6 @@ class PaymentServiceTest {
 				new CreatePaymentRequest(
 						new BigDecimal("250.00"),
 						PaymentMethod.MOBILE_MONEY,
-						NOW,
 						"  TXN-123  ",
 						"  paid at the counter  "));
 
@@ -85,7 +84,7 @@ class PaymentServiceTest {
 		assertThat(response.saleId()).isEqualTo("sale-1");
 		assertThat(response.amount()).isEqualByComparingTo("250.00");
 		assertThat(response.method()).isEqualTo(PaymentMethod.MOBILE_MONEY);
-		assertThat(response.paidAt()).isEqualTo(NOW);
+		assertThat(response.paidAt()).isNotNull();
 		assertThat(response.reference()).isEqualTo("TXN-123");
 		assertThat(response.notes()).isEqualTo("paid at the counter");
 		assertThat(response.createdAt()).isEqualTo(NOW);
@@ -117,7 +116,7 @@ class PaymentServiceTest {
 				"store-1",
 				"sale-1",
 				new CreatePaymentRequest(
-						new BigDecimal("100.00"), PaymentMethod.CASH, NOW, null, null)))
+						new BigDecimal("100.00"), PaymentMethod.CASH, null, null)))
 				.isInstanceOf(BadRequestException.class)
 				.hasMessage("Payments can only be recorded for a completed sale");
 
@@ -143,7 +142,7 @@ class PaymentServiceTest {
 				"store-1",
 				"sale-1",
 				new CreatePaymentRequest(
-						new BigDecimal("300.00"), PaymentMethod.CASH, NOW, null, null)))
+						new BigDecimal("300.00"), PaymentMethod.CASH, null, null)))
 				.isInstanceOf(BadRequestException.class)
 				.hasMessage("Payments cannot exceed the sale total of 500.00");
 
@@ -168,7 +167,7 @@ class PaymentServiceTest {
 				"store-1",
 				"sale-1",
 				new CreatePaymentRequest(
-						new BigDecimal("-1.00"), PaymentMethod.CASH, NOW, null, null)))
+						new BigDecimal("-1.00"), PaymentMethod.CASH, null, null)))
 				.isInstanceOf(BadRequestException.class)
 				.hasMessage("Amount must be greater than zero");
 

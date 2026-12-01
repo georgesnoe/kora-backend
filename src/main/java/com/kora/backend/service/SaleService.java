@@ -19,7 +19,6 @@ import com.kora.backend.entity.StockMovement;
 import com.kora.backend.entity.Store;
 import com.kora.backend.entity.TrackingMode;
 import com.kora.backend.exception.BadRequestException;
-import com.kora.backend.exception.ConflictException;
 import com.kora.backend.exception.NotFoundException;
 import com.kora.backend.repository.BatchRepository;
 import com.kora.backend.repository.PaymentRepository;
@@ -55,6 +54,7 @@ public class SaleService {
 	private final BatchRepository batchRepository;
 	private final SerialNumberRepository serialNumberRepository;
 	private final EnterpriseAccessService enterpriseAccessService;
+	private final DocumentReferenceService documentReferenceService;
 
 	@Transactional
 	public SaleResponse create(
@@ -65,20 +65,15 @@ public class SaleService {
 
 		Enterprise enterprise = enterpriseAccessService.requireAccess(principal, enterpriseId);
 		Store store = enterpriseAccessService.requireStore(principal, enterpriseId, storeId);
-		String reference = requireText(request.reference(), "Reference");
-
-		if (saleRepository.existsByReference(reference)) {
-			throw new ConflictException(
-					"SALE_REFERENCE_EXISTS",
-					"A sale with reference '" + reference + "' already exists");
-		}
+		Instant soldAt = Instant.now();
+		String reference = documentReferenceService.nextSaleReference(enterpriseId, soldAt);
 
 		Sale sale = Sale.builder()
 				.enterprise(enterprise)
 				.store(store)
 				.reference(reference)
 				.status(SaleStatus.DRAFT)
-				.soldAt(request.soldAt() == null ? Instant.now() : request.soldAt())
+				.soldAt(soldAt)
 				.customerName(normalizeOptional(request.customerName()))
 				.notes(normalizeOptional(request.notes()))
 				.build();
@@ -134,15 +129,10 @@ public class SaleService {
 		Sale sale = requireSale(principal, enterpriseId, storeId, saleId);
 		requireStatus(sale, SaleStatus.DRAFT, "updated");
 
-		if (request.soldAt() == null && request.customerName() == null
-				&& request.notes() == null && request.lines() == null) {
+		if (request.customerName() == null && request.notes() == null && request.lines() == null) {
 			throw new BadRequestException(
 					"NOTHING_TO_UPDATE",
-					"At least one of 'soldAt', 'customerName', 'notes' or 'lines' must be provided");
-		}
-
-		if (request.soldAt() != null) {
-			sale.setSoldAt(request.soldAt());
+					"At least one of 'customerName', 'notes' or 'lines' must be provided");
 		}
 
 		if (request.customerName() != null) {
@@ -398,14 +388,6 @@ public class SaleService {
 					"INVALID_SALE_STATUS",
 					"Only a " + expected + " sale can be " + action);
 		}
-	}
-
-	private String requireText(String value, String field) {
-		if (value == null || value.isBlank()) {
-			throw new BadRequestException("INVALID_VALUE", field + " is required");
-		}
-
-		return value.trim();
 	}
 
 	private String normalizeOptional(String value) {

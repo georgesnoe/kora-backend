@@ -63,7 +63,7 @@ public class PaymentService {
 				.sale(sale)
 				.amount(amount)
 				.method(request.method())
-				.paidAt(request.paidAt() == null ? Instant.now() : request.paidAt())
+				.paidAt(Instant.now())
 				.reference(normalizeOptional(request.reference()))
 				.notes(normalizeOptional(request.notes()))
 				.build();

@@ -44,7 +44,6 @@ public class SaleController {
 	@ApiResponses({
 			@ApiResponse(responseCode = "201", description = "Sale created in draft status", content = @Content(schema = @Schema(implementation = SaleResponse.class))),
 			@ApiResponse(responseCode = "404", description = "Enterprise, store or variant not found", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-			@ApiResponse(responseCode = "409", description = "Sale reference already exists", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	})
 	@PostMapping
 	public ResponseEntity<SaleResponse> create(

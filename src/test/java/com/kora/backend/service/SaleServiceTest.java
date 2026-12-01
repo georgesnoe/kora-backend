@@ -78,6 +78,9 @@ class SaleServiceTest {
 	@Mock
 	private EnterpriseAccessService enterpriseAccessService;
 
+	@Mock
+	private DocumentReferenceService documentReferenceService;
+
 	@InjectMocks
 	private SaleService saleService;
 
@@ -100,7 +103,8 @@ class SaleServiceTest {
 				.thenReturn(enterprise);
 		when(enterpriseAccessService.requireStore(PRINCIPAL, "enterprise-1", "store-1"))
 				.thenReturn(store);
-		when(saleRepository.existsByReference("SALE-2026-001")).thenReturn(false);
+		when(documentReferenceService.nextSaleReference(anyString(), any(Instant.class)))
+				.thenReturn("VTE-20261128-000001");
 		when(enterpriseAccessService.requireVariant("enterprise-1", "variant-1"))
 				.thenReturn(firstVariant);
 		when(enterpriseAccessService.requireVariant("enterprise-1", "variant-2"))
@@ -127,8 +131,6 @@ class SaleServiceTest {
 				"enterprise-1",
 				"store-1",
 				new CreateSaleRequest(
-						"  SALE-2026-001  ",
-						NOW,
 						"  Ada Lovelace  ",
 						"  counter sale  ",
 						List.of(
@@ -140,7 +142,7 @@ class SaleServiceTest {
 										new BigDecimal("200.00"), null))));
 
 		assertThat(response.id()).isEqualTo("sale-1");
-		assertThat(response.reference()).isEqualTo("SALE-2026-001");
+		assertThat(response.reference()).isEqualTo("VTE-20261128-000001");
 		assertThat(response.status()).isEqualTo(SaleStatus.DRAFT);
 		assertThat(response.total()).isEqualByComparingTo("3500.00");
 		assertThat(response.amountPaid()).isEqualByComparingTo("0");

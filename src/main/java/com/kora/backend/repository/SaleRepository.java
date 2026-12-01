@@ -16,8 +16,4 @@ public interface SaleRepository extends JpaRepository<Sale, String> {
 
 	Optional<Sale> findByIdAndEnterpriseIdAndStoreId(String id, String enterpriseId, String storeId);
 
-	boolean existsByReference(String reference);
-
-	boolean existsByReferenceAndIdNot(String reference, String id);
-
 }
